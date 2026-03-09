@@ -7,16 +7,37 @@ import matplotlib.pyplot as plt
 import seaborn as sns
 from datetime import datetime
 import warnings
+import os
+from dotenv import load_dotenv
 warnings.filterwarnings('ignore')
+
+# Load environment variables
+load_dotenv()
 
 class ShelterAQIAnalyzer:
     def __init__(self):
+        # Load configuration from environment variables
         self.taiwan_bounds = {
-            'min_lat': 21.5,
-            'max_lat': 25.5,
-            'min_lon': 119.5,
-            'max_lon': 122.5
+            'min_lat': float(os.getenv('TAIWAN_MIN_LAT', 21.5)),
+            'max_lat': float(os.getenv('TAIWAN_MAX_LAT', 25.5)),
+            'min_lon': float(os.getenv('TAIWAN_MIN_LON', 119.5)),
+            'max_lon': float(os.getenv('TAIWAN_MAX_LON', 122.5))
         }
+        
+        # CRS configuration
+        self.crs_epsg = os.getenv('CRS_EPSG', '4326')
+        self.crs_name = os.getenv('CRS_NAME', 'WGS84')
+        
+        # API configuration
+        self.epa_api_key = os.getenv('EPA_API_KEY', '')
+        self.epa_api_url = os.getenv('EPA_API_URL', 'https://data.epa.gov.tw/api/v2/aqx_p_432')
+        self.use_real_api = os.getenv('USE_REAL_API', 'false').lower() == 'true'
+        self.scenario_injection = os.getenv('SCENARIO_INJECTION', 'true').lower() == 'true'
+        
+        print(f"Configuration loaded:")
+        print(f"  CRS: EPSG:{self.crs_epsg} ({self.crs_name})")
+        print(f"  Real API: {self.use_real_api}")
+        print(f"  Scenario Injection: {self.scenario_injection}")
         
     def load_shelter_data(self, file_path):
         """Load and perform spatial audit on shelter data"""
@@ -107,7 +128,51 @@ class ShelterAQIAnalyzer:
         return True
     
     def get_aqi_data(self):
-        """Get AQI data - using simulated data for demonstration"""
+        """Get AQI data - use real API or simulated data based on configuration"""
+        if self.use_real_api and self.epa_api_key:
+            return self.get_real_aqi_data()
+        else:
+            return self.get_simulated_aqi_data()
+    
+    def get_real_aqi_data(self):
+        """Get real AQI data from EPA API"""
+        print("Fetching real AQI data from EPA API...")
+        
+        try:
+            headers = {
+                'Accept': 'application/json',
+                'Authorization': f'Bearer {self.epa_api_key}'
+            }
+            
+            response = requests.get(self.epa_api_url, headers=headers, timeout=10)
+            response.raise_for_status()
+            
+            data = response.json()
+            
+            # Process API response
+            stations = []
+            for record in data.get('records', []):
+                if record.get('Latitude') and record.get('Longitude'):
+                    stations.append({
+                        'SiteName': record.get('SiteName', ''),
+                        'Latitude': float(record['Latitude']),
+                        'Longitude': float(record['Longitude']),
+                        'AQI': float(record.get('AQI', 0))
+                    })
+            
+            aqi_df = pd.DataFrame(stations)
+            print(f"Retrieved {len(aqi_df)} AQI stations from EPA API")
+            print(f"AQI range: {aqi_df['AQI'].min():.1f} to {aqi_df['AQI'].max():.1f}")
+            
+            return aqi_df
+            
+        except Exception as e:
+            print(f"Failed to fetch real AQI data: {e}")
+            print("Falling back to simulated data...")
+            return self.get_simulated_aqi_data()
+    
+    def get_simulated_aqi_data(self):
+        """Get simulated AQI data for demonstration"""
         print("Generating simulated AQI data for demonstration...")
         
         # Major cities in Taiwan with coordinates
@@ -207,9 +272,14 @@ class ShelterAQIAnalyzer:
         return pd.DataFrame(results)
     
     def perform_scenario_injection(self, analysis_df):
-        """Perform scenario injection to test logic - always inject for demonstration"""
+        """Perform scenario injection to test logic - controlled by environment configuration"""
         max_aqi = analysis_df['nearest_aqi'].max()
         print(f"Current maximum AQI: {max_aqi}")
+        
+        # Check if scenario injection is enabled
+        if not self.scenario_injection:
+            print("Scenario injection is disabled in configuration")
+            return analysis_df
         
         # Always perform scenario injection for demonstration purposes
         print("Performing scenario injection for demonstration...")
