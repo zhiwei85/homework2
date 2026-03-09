@@ -7,32 +7,41 @@ import matplotlib.pyplot as plt
 import seaborn as sns
 from datetime import datetime
 import warnings
-import os
-from dotenv import load_dotenv
 warnings.filterwarnings('ignore')
 
-# Load environment variables
-load_dotenv()
+# Configuration - modify these values as needed
+CONFIG = {
+    'CRS_EPSG': '4326',
+    'CRS_NAME': 'WGS84',
+    'EPA_API_KEY': 'aeeee00c-6e01-4e17-b8dc-7ceee42facce',
+    'EPA_API_URL': 'https://data.epa.gov.tw/api/v2/aqx_p_432',
+    'USE_REAL_API': True,
+    'SCENARIO_INJECTION': True,
+    'TAIWAN_MIN_LAT': 21.5,
+    'TAIWAN_MAX_LAT': 25.5,
+    'TAIWAN_MIN_LON': 119.5,
+    'TAIWAN_MAX_LON': 122.5
+}
 
 class ShelterAQIAnalyzer:
     def __init__(self):
-        # Load configuration from environment variables
+        # Load configuration from CONFIG dictionary
         self.taiwan_bounds = {
-            'min_lat': float(os.getenv('TAIWAN_MIN_LAT', 21.5)),
-            'max_lat': float(os.getenv('TAIWAN_MAX_LAT', 25.5)),
-            'min_lon': float(os.getenv('TAIWAN_MIN_LON', 119.5)),
-            'max_lon': float(os.getenv('TAIWAN_MAX_LON', 122.5))
+            'min_lat': CONFIG['TAIWAN_MIN_LAT'],
+            'max_lat': CONFIG['TAIWAN_MAX_LAT'],
+            'min_lon': CONFIG['TAIWAN_MIN_LON'],
+            'max_lon': CONFIG['TAIWAN_MAX_LON']
         }
         
         # CRS configuration
-        self.crs_epsg = os.getenv('CRS_EPSG', '4326')
-        self.crs_name = os.getenv('CRS_NAME', 'WGS84')
+        self.crs_epsg = CONFIG['CRS_EPSG']
+        self.crs_name = CONFIG['CRS_NAME']
         
         # API configuration
-        self.epa_api_key = os.getenv('EPA_API_KEY', '')
-        self.epa_api_url = os.getenv('EPA_API_URL', 'https://data.epa.gov.tw/api/v2/aqx_p_432')
-        self.use_real_api = os.getenv('USE_REAL_API', 'false').lower() == 'true'
-        self.scenario_injection = os.getenv('SCENARIO_INJECTION', 'true').lower() == 'true'
+        self.epa_api_key = CONFIG['EPA_API_KEY']
+        self.epa_api_url = CONFIG['EPA_API_URL']
+        self.use_real_api = CONFIG['USE_REAL_API']
+        self.scenario_injection = CONFIG['SCENARIO_INJECTION']
         
         print(f"Configuration loaded:")
         print(f"  CRS: EPSG:{self.crs_epsg} ({self.crs_name})")
@@ -139,12 +148,13 @@ class ShelterAQIAnalyzer:
         print("Fetching real AQI data from EPA API...")
         
         try:
-            headers = {
-                'Accept': 'application/json',
-                'Authorization': f'Bearer {self.epa_api_key}'
+            # EPA API uses API key as parameter, not Bearer token
+            params = {
+                'api_key': self.epa_api_key,
+                'format': 'json'
             }
             
-            response = requests.get(self.epa_api_url, headers=headers, timeout=10)
+            response = requests.get(self.epa_api_url, params=params, timeout=10)
             response.raise_for_status()
             
             data = response.json()
